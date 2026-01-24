@@ -197,6 +197,7 @@ export function createCodexHeaders(
 
 /**
  * Handles error responses from the Codex API
+ * NERO EDITION: Triggers account rotation on usage limits
  * @param response - Error response from API
  * @returns Original response or mapped retryable response
  */
@@ -210,6 +211,26 @@ export async function handleErrorResponse(
 		status: finalResponse.status,
 		statusText: finalResponse.statusText,
 	});
+
+	// NERO EDITION: Trigger auto-rotation on usage limits
+	if (finalResponse.status === HTTP_STATUS.TOO_MANY_REQUESTS) {
+		try {
+			const { getPoolManager } = await import("../account-pool.js");
+			const poolManager = getPoolManager();
+			const config = poolManager.getConfig();
+			
+			if (config.autoRotate) {
+				const rotated = await poolManager.rotateAccount("usage_limit");
+				if (rotated) {
+					console.log(`[${PLUGIN_NAME}] [Nero] Auto-rotated to next account due to usage limit`);
+				} else {
+					console.warn(`[${PLUGIN_NAME}] [Nero] Failed to auto-rotate: no available accounts`);
+				}
+			}
+		} catch (error) {
+			console.error(`[${PLUGIN_NAME}] [Nero] Auto-rotation error:`, error);
+		}
+	}
 
 	return finalResponse;
 }

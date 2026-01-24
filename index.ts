@@ -58,6 +58,8 @@ import {
 	transformRequestForCodex,
 } from "./lib/request/fetch-helpers.js";
 import type { UserConfig } from "./lib/types.js";
+// NERO EDITION: Multi-account management
+import { initializePoolManager, getPoolManager } from "./lib/account-pool.js";
 
 /**
  * OpenAI Codex OAuth authentication plugin for opencode
@@ -92,6 +94,15 @@ export const OpenAIAuthPlugin: Plugin = async ({ client }: PluginInput) => {
 			return tokens?.type === "success" ? tokens : { type: "failed" as const };
 		},
 	});
+
+	// NERO EDITION: Initialize multi-account pool manager
+	try {
+		await initializePoolManager();
+		logDebug("[Nero] AccountPoolManager initialized");
+	} catch (error) {
+		logDebug(`[Nero] Failed to initialize AccountPoolManager: ${error}`);
+	}
+
 	return {
 		auth: {
 			provider: PROVIDER_ID,

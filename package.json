@@ -9,7 +9,7 @@
   "author": "Lucas Toma (Nero Edition) - Original: Numman Ali",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/NoeFabris/opencode-openai-codex-auth-nero.git"
+    "url": "git+https://github.com/GattoUberNero/opencode-openai-codex-auth-nero.git"
   },
   "keywords": [
     "opencode",
@@ -23,9 +23,9 @@
     "chatgpt-plus",
     "chatgpt-pro"
   ],
-  "homepage": "https://github.com/NoeFabris/opencode-openai-codex-auth-nero#readme",
+  "homepage": "https://github.com/GattoUberNero/opencode-openai-codex-auth-nero#readme",
   "bugs": {
-    "url": "https://github.com/NoeFabris/opencode-openai-codex-auth-nero/issues"
+    "url": "https://github.com/GattoUberNero/opencode-openai-codex-auth-nero/issues"
   },
   "scripts": {
     "build": "tsc && cp lib/oauth-success.html dist/lib/",

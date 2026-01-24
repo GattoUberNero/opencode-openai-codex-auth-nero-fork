@@ -104,7 +104,7 @@ opencode auth status # Check current account status
 ## 🤝 Credits
 
 - **Original Plugin**: [Numman Ali](https://github.com/numman-ali/opencode-openai-codex-auth)
-- **Nero Enhancements**: Lucas Toma ([NoeFabris](https://github.com/NoeFabris))
+- **Nero Enhancements**: Lucas Toma ([GattoUberNero](https://github.com/GattoUberNero))
 
 ## 📄 License
 
@@ -113,8 +113,8 @@ MIT (same as original)
 ## 🔗 Links
 
 - **Original Plugin**: https://github.com/numman-ali/opencode-openai-codex-auth
-- **Nero Edition**: https://github.com/NoeFabris/opencode-openai-codex-auth-nero
-- **Nero Configurator**: https://github.com/NoeFabris/oh-my-opencode-nero
+- **Nero Edition**: https://github.com/GattoUberNero/opencode-openai-codex-auth-nero
+- **Nero Configurator**: https://github.com/GattoUberNero/oh-my-opencode-nero
 
 ---
 

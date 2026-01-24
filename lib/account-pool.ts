@@ -1,4 +1,4 @@
-import { readFile, readdir, access, writeFile, copyFile } from "node:fs/promises";
+import { readFile, readdir, access, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { homedir } from "node:os";
 import type {
@@ -9,6 +9,13 @@ import type {
 	NeroPluginConfig,
 } from "./types.js";
 import { logDebug, logWarn } from "./logger.js";
+import {
+	readAuthFile,
+	toOpenCodeFormat,
+	getAuthPoolPath,
+	getActiveAuthPath,
+	type NormalizedAuth,
+} from "./auth-format-adapter.js";
 
 // Create logger interface matching the usage
 const logger = {
@@ -89,8 +96,9 @@ export class AccountPoolManager {
 	private rotationHistory: RotationEvent[] = [];
 
 	constructor(authPoolPath?: string, configPath?: string) {
-		this.authPoolPath = authPoolPath || join(homedir(), ".codex", "auth");
-		this.activeAuth = join(this.authPoolPath, "auth.json");
+		// Use configurable path or default from adapter
+		this.authPoolPath = authPoolPath || getAuthPoolPath();
+		this.activeAuth = getActiveAuthPath();
 		this.configPath =
 			configPath ||
 			join(homedir(), ".opencode", "openai-codex-auth-nero-config.json");
@@ -190,6 +198,7 @@ export class AccountPoolManager {
 
 	/**
 	 * Load account details including tokens
+	 * NERO: Supports both Codex CLI and OpenCode formats
 	 */
 	async loadAccount(accountId: string): Promise<AccountInfo | null> {
 		const accountConfig = this.config.accounts?.find((a) => a.id === accountId);
@@ -201,27 +210,18 @@ export class AccountPoolManager {
 		const authJsonPath = join(accountConfig.authPath, "auth.json");
 
 		try {
-			const data = await readFile(authJsonPath, "utf-8");
-			const authData = JSON.parse(data) as {
-				tokens?: {
-					id_token: string;
-					access_token: string;
-					refresh_token: string;
-				};
-			};
-
-			if (!authData.tokens) {
-				return {
-					...accountConfig,
-					tokens: null,
-				};
-			}
-
-			const accountInfo = extractAccountInfo(authData.tokens.access_token);
+			// Use universal reader - supports both formats!
+			const normalized = await readAuthFile(authJsonPath);
+			
+			const accountInfo = extractAccountInfo(normalized.accessToken);
 
 			const fullInfo: AccountInfo = {
 				...accountConfig,
-				tokens: authData.tokens,
+				tokens: {
+					id_token: normalized.idToken || "",
+					access_token: normalized.accessToken,
+					refresh_token: normalized.refreshToken,
+				},
 				...accountInfo,
 			};
 
@@ -296,6 +296,7 @@ export class AccountPoolManager {
 
 	/**
 	 * Switch to a different account
+	 * NERO: Reads source in any format, writes to active in OpenCode format
 	 */
 	async switchAccount(
 		accountId: string,
@@ -311,9 +312,24 @@ export class AccountPoolManager {
 		const fromAccount = this.config.activeAccount || "unknown";
 
 		try {
-			// Copy account's auth.json to active location
-			const sourceAuth = join(account.authPath, "auth.json");
-			await copyFile(sourceAuth, this.activeAuth);
+			// 1. Read source account auth (supports both formats)
+			const sourceAuthPath = join(account.authPath, "auth.json");
+			const normalized = await readAuthFile(sourceAuthPath);
+
+			// 2. Read existing active auth.json (to preserve google, etc.)
+			let existingActive;
+			try {
+				const activeData = await readFile(this.activeAuth, "utf-8");
+				existingActive = JSON.parse(activeData);
+			} catch {
+				existingActive = {}; // File doesn't exist, create new
+			}
+
+			// 3. Convert to OpenCode format and merge
+			const openCodeFormat = toOpenCodeFormat(normalized, existingActive);
+
+			// 4. Write back to active auth.json
+			await writeFile(this.activeAuth, JSON.stringify(openCodeFormat, null, 2), "utf-8");
 
 			// Update config
 			this.config.activeAccount = accountId;

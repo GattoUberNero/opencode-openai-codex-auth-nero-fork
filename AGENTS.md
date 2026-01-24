@@ -1,5 +1,248 @@
 # AGENTS.md
 
+---
+
+## 🔥 NERO EDITION - DEVELOPMENT CONTEXT
+
+**Created**: 2026-01-24  
+**Purpose**: Multi-account management & auto-rotation for ChatGPT Plus/Pro Codex access  
+**Status**: ⚠️ **Experimental Fork** - Not currently installed in OpenCode  
+
+### 📋 What Was Done vs. Original
+
+This is a **fork** of [opencode-openai-codex-auth](https://github.com/numman-ali/opencode-openai-codex-auth) v4.4.0 with the following additions:
+
+#### ✅ New Files Created:
+1. **`lib/account-pool.ts`** (458 lines)
+   - `AccountPoolManager` class for managing multiple ChatGPT accounts
+   - Auto-discovery from `~/.local/share/opencode/auth-pool/`
+   - Account switching with token lifecycle management
+   - Rotation strategies: round-robin, least-used, manual
+   - Rotation history tracking (last 100 events)
+   - Singleton pattern with `getPoolManager()` / `initializePoolManager()`
+
+2. **`lib/auth-format-adapter.ts`** (200 lines)
+   - Universal auth format converter
+   - Supports **2 formats**:
+     - **Codex CLI format**: `tokens.access_token`, `tokens.refresh_token`, `last_refresh`
+     - **OpenCode format**: `openai.access`, `openai.refresh`, `openai.expires`
+   - Auto-detection: `detectAuthFormat()`
+   - Bidirectional conversion: `toOpenCodeFormat()`, `toCodexFormat()`
+   - JWT expiry extraction from access tokens
+   - Configurable auth pool path via config
+
+3. **`lib/types.ts`** - Extended Types
+   - `AccountConfig`: Account metadata (id, authPath, enabled, displayName)
+   - `AccountInfo`: Full account with tokens, status, email
+   - `RotationStrategy`: 'round-robin' | 'least-used' | 'manual'
+   - `RotationEvent`: Rotation history tracking
+   - `NeroPluginConfig`: Extended plugin configuration
+
+#### 🔧 Modified Files:
+1. **`index.ts`**:
+   - Added `initializePoolManager()` call at plugin startup
+   - Imports for account pool manager
+
+2. **`lib/request/fetch-helpers.ts`**:
+   - Enhanced `handleErrorResponse()` to detect `usage_limit_reached`
+   - Auto-rotation trigger on HTTP 429 (Too Many Requests)
+   - Calls `poolManager.rotateAccount("usage_limit")` when enabled
+
+### 🏗️ Architecture Decisions
+
+#### Why Not Modify Original Plugin?
+- **Separation of concerns**: Original plugin handles auth, Nero adds orchestration
+- **Backward compatibility**: Original users unaffected
+- **Experimental status**: Multi-account is power-user feature
+
+#### Auth File Locations - Critical Understanding
+
+**OpenCode Auth Structure**:
+```
+~/.local/share/opencode/
+├── auth.json                    # ACTIVE account (OpenCode format)
+└── auth-pool/                   # Pool of all accounts
+    ├── 01/auth.json            # Can be Codex CLI format
+    ├── 02/auth.json            # Can be Codex CLI format
+    ├── 03/auth.json            # Can be OpenCode format
+    ├── 04/auth.json            # Mixed formats supported!
+    └── 05/auth.json
+```
+
+**Format Differences**:
+| Field | Codex CLI | OpenCode |
+|-------|-----------|----------|
+| Access token | `tokens.access_token` | `openai.access` |
+| Refresh token | `tokens.refresh_token` | `openai.refresh` |
+| Account ID | `tokens.account_id` | `openai.accountId` |
+| Expiry | `last_refresh` (ms) | `expires` (seconds) |
+| Type field | ❌ None | ✅ `type: "oauth"` |
+| Google auth | ❌ Not preserved | ✅ Preserved in merge |
+
+**Why Universal Adapter?**:
+- Users may have auth files from Codex CLI (`openai/codex`)
+- Users may have auth files from OpenCode
+- Plugin must read both, write OpenCode format
+- Switching preserves Google OAuth if present
+
+#### Rotation Flow
+
+```
+User Request → OpenCode → Original Plugin
+                              ↓
+                    Fetch to Codex Backend
+                              ↓
+                    429 Too Many Requests?
+                              ↓
+                    handleErrorResponse()
+                              ↓
+                    poolManager.rotateAccount()
+                              ↓
+                    Read next account (any format)
+                              ↓
+                    Convert to OpenCode format
+                              ↓
+                    Write to ~/.local/share/opencode/auth.json
+                              ↓
+                    Next request uses new account ✅
+```
+
+### 🎯 Current Integration Status
+
+**What's Actually Running**:
+- ✅ **Original Plugin**: Installed in OpenCode (`opencode-openai-codex-auth`)
+- ✅ **Nero Dashboard**: Updated to read from `~/.local/share/opencode/`
+- ❌ **Nero Plugin**: Built but NOT installed (not needed!)
+
+**Why Nero Plugin Isn't Installed**:
+1. **Switching works via Nero Dashboard backend** (`oh-my-opencode-nero`)
+2. **Original plugin handles auth** perfectly fine
+3. **Auto-rotation** would require replacing original plugin
+4. **Current setup is simpler**: Dashboard orchestrates, plugin authenticates
+
+**If You Want Auto-Rotation in OpenCode**:
+```bash
+# Remove original
+opencode plugin remove opencode-openai-codex-auth
+
+# Install Nero edition
+opencode plugin add /workspace/opencode-openai-codex-auth-nero
+
+# Restart OpenCode
+```
+
+### 🔮 Future Possibilities
+
+#### Option 1: Keep Current Architecture (Recommended)
+- **Dashboard handles switching** via API endpoints
+- **Original plugin handles auth** (stable, tested)
+- **Nero plugin stays experimental** (for testing auto-rotation)
+
+**Pros**:
+- No risk to stable auth
+- Easy to revert
+- Dashboard has full control
+
+**Cons**:
+- No auto-rotation during OpenCode usage
+- Manual switch required
+
+#### Option 2: Replace with Nero Plugin
+- **Install Nero plugin** in OpenCode
+- **Auto-rotation during coding** sessions
+- **Seamless failover** on limits
+
+**Pros**:
+- True auto-rotation
+- Zero manual intervention
+- 5x capacity automatically
+
+**Cons**:
+- Replaces stable plugin
+- More complex debugging
+- Needs thorough testing
+
+#### Option 3: Hybrid Approach
+- **Keep original plugin** for auth
+- **Add rotation middleware** in OpenCode config
+- **Dashboard monitors** and triggers switches
+
+**Pros**:
+- Best of both worlds
+- Original plugin untouched
+- Rotation via external trigger
+
+**Cons**:
+- More moving parts
+- Requires OpenCode config changes
+
+### 🧪 Testing Done
+
+**Format Conversion**:
+```bash
+✅ Codex CLI → Normalized → OpenCode
+✅ Account ID extraction: 49777986-7ebd-4336-bf00-220e50ec83e4
+✅ Expires conversion: milliseconds → seconds
+```
+
+**Account Discovery**:
+```bash
+✅ Found 5 accounts (01, 02, 03, 04, 05)
+✅ Valid tokens: 4 accounts
+✅ Expired: 1 account (03)
+✅ Email extraction from JWT
+✅ Token status calculation
+```
+
+**Account Switching**:
+```bash
+✅ Switch 02 → 01: 48fe8ba6... → 49777986...
+✅ Switch 01 → 04: 49777986... → 62e2af72...
+✅ Active auth.json format: OpenCode ✅
+✅ Google auth preserved: ✅
+```
+
+**Auto-Rotation**:
+```bash
+✅ Round-robin: 01 → 02 → 04 → 05
+✅ Skips expired account (03)
+✅ Rotation history tracked
+✅ Timestamps recorded
+```
+
+### 📝 Key Learnings
+
+1. **OpenCode uses `~/.local/share/opencode/auth.json`** - NOT `~/.codex/auth.json`
+2. **Format matters**: Pool can be mixed, active must be OpenCode
+3. **Google auth preservation**: Critical for users with both providers
+4. **JWT expiry**: Stored in seconds in OpenCode, milliseconds in Codex CLI
+5. **Account ID**: Different field names but same UUID value
+6. **Rotation timing**: Must happen AFTER error, BEFORE retry
+
+### 🐛 Known Issues / Gotchas
+
+1. **Dashboard cache**: Restart Nero configurator after code changes
+2. **Browser cache**: Hard refresh (Ctrl+F5) after switching
+3. **Token expiry**: JWT exp is in seconds, Date.now() is in milliseconds
+4. **Google auth**: Only preserved if reading existing active file
+5. **Pool discovery**: Only finds directories with `auth.json` inside
+
+### 📚 Related Files in Nero Dashboard
+
+**Updated for OpenCode format**:
+- `oh-my-opencode-nero/src/configurator/server.ts` - Account info endpoint
+- `oh-my-opencode-nero/src/lib/openai-auth-pool.ts` - Pool manager (dashboard side)
+
+**Changes made**:
+- Path: `~/.codex/auth.json` → `~/.local/share/opencode/auth.json`
+- Format: `authData.tokens.access_token` → `authData.openai.access`
+- Pool: `~/.codex/auth/` → `~/.local/share/opencode/auth-pool/`
+- Switching: Simple copy → Format conversion + merge
+
+---
+
+# AGENTS.md (Original Content Below)
+
 This file provides coding guidance for AI agents (including Claude Code, Codex, and others) when working with code in this repository.
 
 ## Overview

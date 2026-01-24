@@ -167,6 +167,88 @@ export interface CacheMetadata {
 }
 
 /**
+ * ========================================
+ * NERO EDITION: Multi-Account Management
+ * ========================================
+ */
+
+/**
+ * Account configuration in the pool
+ */
+export interface AccountConfig {
+	/** Unique identifier for the account */
+	id: string;
+	/** Path to the account's auth directory */
+	authPath: string;
+	/** Whether this account is enabled for use */
+	enabled: boolean;
+	/** Optional display name */
+	displayName?: string;
+}
+
+/**
+ * Account information with loaded tokens
+ */
+export interface AccountInfo extends AccountConfig {
+	/** Loaded auth tokens */
+	tokens: {
+		id_token: string;
+		access_token: string;
+		refresh_token: string;
+	} | null;
+	/** Account ID extracted from JWT */
+	accountId?: string;
+	/** Email extracted from JWT */
+	email?: string;
+	/** Token expiry status */
+	tokenStatus?: 'valid' | 'expiring' | 'expired';
+	/** Token expiry timestamp */
+	expiresAt?: number;
+	/** Last rotation timestamp */
+	lastUsed?: number;
+}
+
+/**
+ * Rotation strategy types
+ */
+export type RotationStrategy = 
+	| 'round-robin'    // Cycle through accounts in order
+	| 'least-used'     // Use the account with oldest lastUsed timestamp
+	| 'manual';        // No automatic rotation
+
+/**
+ * Nero plugin configuration
+ */
+export interface NeroPluginConfig extends PluginConfig {
+	/** List of configured accounts */
+	accounts?: AccountConfig[];
+	/** Currently active account ID */
+	activeAccount?: string;
+	/** Enable automatic rotation on usage limits */
+	autoRotate?: boolean;
+	/** Rotation strategy to use */
+	rotationStrategy?: RotationStrategy;
+	/** Path to auth pool directory */
+	authPoolPath?: string;
+}
+
+/**
+ * Account rotation event
+ */
+export interface RotationEvent {
+	/** Timestamp of rotation */
+	timestamp: number;
+	/** Account switched from */
+	fromAccount: string;
+	/** Account switched to */
+	toAccount: string;
+	/** Reason for rotation */
+	reason: 'usage_limit' | 'manual' | 'token_expired' | 'error';
+	/** Additional details */
+	details?: string;
+}
+
+/**
  * GitHub release data
  */
 export interface GitHubRelease {

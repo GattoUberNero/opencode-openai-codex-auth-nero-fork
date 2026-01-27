@@ -7,6 +7,7 @@ import type {
 	RotationStrategy,
 	RotationEvent,
 	NeroPluginConfig,
+	AccountQuotas,
 } from "./types.js";
 import { logDebug, logWarn } from "./logger.js";
 import {
@@ -440,6 +441,17 @@ export class AccountPoolManager {
 	async updateConfig(updates: Partial<NeroPluginConfig>): Promise<void> {
 		this.config = { ...this.config, ...updates };
 		await this.saveConfig();
+	}
+
+	/**
+	 * Update quotas for an account
+	 */
+	updateAccountQuotas(accountId: string, quotas: AccountQuotas): void {
+		const account = this.accountCache.get(accountId);
+		if (account) {
+			account.quotas = quotas;
+			logDebug(`[Nero AccountPool] Updated quotas for ${accountId}`);
+		}
 	}
 }
 

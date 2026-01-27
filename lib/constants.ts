@@ -32,6 +32,19 @@ export const OPENAI_HEADERS = {
 	CONVERSATION_ID: "conversation_id",
 } as const;
 
+/** Codex-specific rate limit headers */
+export const CODEX_RATE_LIMIT_HEADERS = {
+	PRIMARY_USED_PERCENT: "x-codex-primary-used-percent",
+	PRIMARY_WINDOW_MINUTES: "x-codex-primary-window-minutes",
+	PRIMARY_RESET_AT: "x-codex-primary-reset-at",
+	SECONDARY_USED_PERCENT: "x-codex-secondary-used-percent",
+	SECONDARY_WINDOW_MINUTES: "x-codex-secondary-window-minutes",
+	SECONDARY_RESET_AT: "x-codex-secondary-reset-at",
+	CREDITS_HAS_CREDITS: "x-codex-credits-has-credits",
+	CREDITS_UNLIMITED: "x-codex-credits-unlimited",
+	CREDITS_BALANCE: "x-codex-credits-balance",
+} as const;
+
 /** OpenAI-specific header values */
 export const OPENAI_HEADER_VALUES = {
 	BETA_RESPONSES: "responses=experimental",

@@ -206,6 +206,25 @@ export interface AccountInfo extends AccountConfig {
 	expiresAt?: number;
 	/** Last rotation timestamp */
 	lastUsed?: number;
+	/** Codex-specific quotas */
+	quotas?: AccountQuotas;
+}
+
+/**
+ * Quota information from Codex headers
+ */
+export interface QuotaInfo {
+	usedPercent: number;
+	windowMinutes: number;
+	resetAt: number;
+}
+
+/**
+ * Grouped account quotas
+ */
+export interface AccountQuotas {
+	primary?: QuotaInfo;
+	secondary?: QuotaInfo;
 }
 
 /**

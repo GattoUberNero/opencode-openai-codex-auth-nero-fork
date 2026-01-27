@@ -3,23 +3,23 @@
  * These functions break down the complex fetch logic into manageable, testable units
  */
 
-import type { Auth } from "@opencode-ai/sdk";
-import type { OpencodeClient } from "@opencode-ai/sdk";
-import { refreshAccessToken } from "../auth/auth.js";
-import { logRequest } from "../logger.js";
-import { getCodexInstructions, getModelFamily } from "../prompts/codex.js";
-import { transformRequestBody, normalizeModel } from "./request-transformer.js";
-import { convertSseToJson, ensureContentType } from "./response-handler.js";
-import type { UserConfig, RequestBody } from "../types.js";
+import type { Auth, OpencodeClient } from '@opencode-ai/sdk';
+import { refreshAccessToken } from '../auth/auth.js';
 import {
-	PLUGIN_NAME,
-	HTTP_STATUS,
-	OPENAI_HEADERS,
-	OPENAI_HEADER_VALUES,
-	URL_PATHS,
-	ERROR_MESSAGES,
-	LOG_STAGES,
-} from "../constants.js";
+  ERROR_MESSAGES,
+  HTTP_STATUS,
+  LOG_STAGES,
+  OPENAI_HEADER_VALUES,
+  OPENAI_HEADERS,
+  PLUGIN_NAME,
+  URL_PATHS,
+} from '../constants.js';
+import { logRequest } from '../logger.js';
+import { getCodexInstructions, getModelFamily } from '../prompts/codex.js';
+import { formatQuotas, parseCodexRateLimits } from '../rate-limits.js';
+import type { RequestBody, UserConfig } from '../types.js';
+import { normalizeModel, transformRequestBody } from './request-transformer.js';
+import { convertSseToJson, ensureContentType } from './response-handler.js';
 
 /**
  * Determines if the current auth token needs to be refreshed
@@ -27,7 +27,7 @@ import {
  * @returns True if token is expired or invalid
  */
 export function shouldRefreshToken(auth: Auth): boolean {
-	return auth.type !== "oauth" || !auth.access || auth.expires < Date.now();
+  return auth.type !== 'oauth' || !auth.access || auth.expires < Date.now();
 }
 
 /**
@@ -37,35 +37,35 @@ export function shouldRefreshToken(auth: Auth): boolean {
  * @returns Updated auth (throws on failure)
  */
 export async function refreshAndUpdateToken(
-	currentAuth: Auth,
-	client: OpencodeClient,
+  currentAuth: Auth,
+  client: OpencodeClient,
 ): Promise<Auth> {
-	const refreshToken = currentAuth.type === "oauth" ? currentAuth.refresh : "";
-	const refreshResult = await refreshAccessToken(refreshToken);
+  const refreshToken = currentAuth.type === 'oauth' ? currentAuth.refresh : '';
+  const refreshResult = await refreshAccessToken(refreshToken);
 
-	if (refreshResult.type === "failed") {
-		throw new Error(ERROR_MESSAGES.TOKEN_REFRESH_FAILED);
-	}
+  if (refreshResult.type === 'failed') {
+    throw new Error(ERROR_MESSAGES.TOKEN_REFRESH_FAILED);
+  }
 
-	// Update stored credentials
-	await client.auth.set({
-		path: { id: "openai" },
-		body: {
-			type: "oauth",
-			access: refreshResult.access,
-			refresh: refreshResult.refresh,
-			expires: refreshResult.expires,
-		},
-	});
+  // Update stored credentials
+  await client.auth.set({
+    path: { id: 'openai' },
+    body: {
+      type: 'oauth',
+      access: refreshResult.access,
+      refresh: refreshResult.refresh,
+      expires: refreshResult.expires,
+    },
+  });
 
-	// Update current auth reference if it's OAuth type
-	if (currentAuth.type === "oauth") {
-		currentAuth.access = refreshResult.access;
-		currentAuth.refresh = refreshResult.refresh;
-		currentAuth.expires = refreshResult.expires;
-	}
+  // Update current auth reference if it's OAuth type
+  if (currentAuth.type === 'oauth') {
+    currentAuth.access = refreshResult.access;
+    currentAuth.refresh = refreshResult.refresh;
+    currentAuth.expires = refreshResult.expires;
+  }
 
-	return currentAuth;
+  return currentAuth;
 }
 
 /**
@@ -74,9 +74,9 @@ export async function refreshAndUpdateToken(
  * @returns URL string
  */
 export function extractRequestUrl(input: Request | string | URL): string {
-	if (typeof input === "string") return input;
-	if (input instanceof URL) return input.toString();
-	return input.url;
+  if (typeof input === 'string') return input;
+  if (input instanceof URL) return input.toString();
+  return input.url;
 }
 
 /**
@@ -85,7 +85,7 @@ export function extractRequestUrl(input: Request | string | URL): string {
  * @returns Rewritten URL for Codex backend
  */
 export function rewriteUrlForCodex(url: string): string {
-	return url.replace(URL_PATHS.RESPONSES, URL_PATHS.CODEX_RESPONSES);
+  return url.replace(URL_PATHS.RESPONSES, URL_PATHS.CODEX_RESPONSES);
 }
 
 /**
@@ -99,68 +99,68 @@ export function rewriteUrlForCodex(url: string): string {
  * @returns Transformed body and updated init, or undefined if no body
  */
 export async function transformRequestForCodex(
-	init: RequestInit | undefined,
-	url: string,
-	userConfig: UserConfig,
-	codexMode = true,
+  init: RequestInit | undefined,
+  url: string,
+  userConfig: UserConfig,
+  codexMode = true,
 ): Promise<{ body: RequestBody; updatedInit: RequestInit } | undefined> {
-	if (!init?.body) return undefined;
+  if (!init?.body) return undefined;
 
-	try {
-		const body = JSON.parse(init.body as string) as RequestBody;
-		const originalModel = body.model;
+  try {
+    const body = JSON.parse(init.body as string) as RequestBody;
+    const originalModel = body.model;
 
-		// Normalize model first to determine which instructions to fetch
-		// This ensures we get the correct model-specific prompt
-		const normalizedModel = normalizeModel(originalModel);
-		const modelFamily = getModelFamily(normalizedModel);
+    // Normalize model first to determine which instructions to fetch
+    // This ensures we get the correct model-specific prompt
+    const normalizedModel = normalizeModel(originalModel);
+    const modelFamily = getModelFamily(normalizedModel);
 
-		// Log original request
-		logRequest(LOG_STAGES.BEFORE_TRANSFORM, {
-			url,
-			originalModel,
-			model: body.model,
-			hasTools: !!body.tools,
-			hasInput: !!body.input,
-			inputLength: body.input?.length,
-			codexMode,
-			body: body as unknown as Record<string, unknown>,
-		});
+    // Log original request
+    logRequest(LOG_STAGES.BEFORE_TRANSFORM, {
+      url,
+      originalModel,
+      model: body.model,
+      hasTools: !!body.tools,
+      hasInput: !!body.input,
+      inputLength: body.input?.length,
+      codexMode,
+      body: body as unknown as Record<string, unknown>,
+    });
 
-		// Fetch model-specific Codex instructions (cached per model family)
-		const codexInstructions = await getCodexInstructions(normalizedModel);
+    // Fetch model-specific Codex instructions (cached per model family)
+    const codexInstructions = await getCodexInstructions(normalizedModel);
 
-		// Transform request body
-		const transformedBody = await transformRequestBody(
-			body,
-			codexInstructions,
-			userConfig,
-			codexMode,
-		);
+    // Transform request body
+    const transformedBody = await transformRequestBody(
+      body,
+      codexInstructions,
+      userConfig,
+      codexMode,
+    );
 
-		// Log transformed request
-		logRequest(LOG_STAGES.AFTER_TRANSFORM, {
-			url,
-			originalModel,
-			normalizedModel: transformedBody.model,
-			modelFamily,
-			hasTools: !!transformedBody.tools,
-			hasInput: !!transformedBody.input,
-			inputLength: transformedBody.input?.length,
-			reasoning: transformedBody.reasoning as unknown,
-			textVerbosity: transformedBody.text?.verbosity,
-			include: transformedBody.include,
-			body: transformedBody as unknown as Record<string, unknown>,
-		});
+    // Log transformed request
+    logRequest(LOG_STAGES.AFTER_TRANSFORM, {
+      url,
+      originalModel,
+      normalizedModel: transformedBody.model,
+      modelFamily,
+      hasTools: !!transformedBody.tools,
+      hasInput: !!transformedBody.input,
+      inputLength: transformedBody.input?.length,
+      reasoning: transformedBody.reasoning as unknown,
+      textVerbosity: transformedBody.text?.verbosity,
+      include: transformedBody.include,
+      body: transformedBody as unknown as Record<string, unknown>,
+    });
 
-		return {
-			body: transformedBody,
-			updatedInit: { ...init, body: JSON.stringify(transformedBody) },
-		};
-	} catch (e) {
-		console.error(`[${PLUGIN_NAME}] ${ERROR_MESSAGES.REQUEST_PARSE_ERROR}:`, e);
-		return undefined;
-	}
+    return {
+      body: transformedBody,
+      updatedInit: { ...init, body: JSON.stringify(transformedBody) },
+    };
+  } catch (e) {
+    console.error(`[${PLUGIN_NAME}] ${ERROR_MESSAGES.REQUEST_PARSE_ERROR}:`, e);
+    return undefined;
+  }
 }
 
 /**
@@ -171,28 +171,28 @@ export async function transformRequestForCodex(
  * @returns Headers object with all required Codex headers
  */
 export function createCodexHeaders(
-    init: RequestInit | undefined,
-    accountId: string,
-    accessToken: string,
-    opts?: { model?: string; promptCacheKey?: string },
+  init: RequestInit | undefined,
+  accountId: string,
+  accessToken: string,
+  opts?: { model?: string; promptCacheKey?: string },
 ): Headers {
-	const headers = new Headers(init?.headers ?? {});
-	headers.delete("x-api-key"); // Remove any existing API key
-	headers.set("Authorization", `Bearer ${accessToken}`);
-	headers.set(OPENAI_HEADERS.ACCOUNT_ID, accountId);
-	headers.set(OPENAI_HEADERS.BETA, OPENAI_HEADER_VALUES.BETA_RESPONSES);
-	headers.set(OPENAI_HEADERS.ORIGINATOR, OPENAI_HEADER_VALUES.ORIGINATOR_CODEX);
+  const headers = new Headers(init?.headers ?? {});
+  headers.delete('x-api-key'); // Remove any existing API key
+  headers.set('Authorization', `Bearer ${accessToken}`);
+  headers.set(OPENAI_HEADERS.ACCOUNT_ID, accountId);
+  headers.set(OPENAI_HEADERS.BETA, OPENAI_HEADER_VALUES.BETA_RESPONSES);
+  headers.set(OPENAI_HEADERS.ORIGINATOR, OPENAI_HEADER_VALUES.ORIGINATOR_CODEX);
 
-    const cacheKey = opts?.promptCacheKey;
-    if (cacheKey) {
-        headers.set(OPENAI_HEADERS.CONVERSATION_ID, cacheKey);
-        headers.set(OPENAI_HEADERS.SESSION_ID, cacheKey);
-    } else {
-        headers.delete(OPENAI_HEADERS.CONVERSATION_ID);
-        headers.delete(OPENAI_HEADERS.SESSION_ID);
-    }
-    headers.set("accept", "text/event-stream");
-    return headers;
+  const cacheKey = opts?.promptCacheKey;
+  if (cacheKey) {
+    headers.set(OPENAI_HEADERS.CONVERSATION_ID, cacheKey);
+    headers.set(OPENAI_HEADERS.SESSION_ID, cacheKey);
+  } else {
+    headers.delete(OPENAI_HEADERS.CONVERSATION_ID);
+    headers.delete(OPENAI_HEADERS.SESSION_ID);
+  }
+  headers.set('accept', 'text/event-stream');
+  return headers;
 }
 
 /**
@@ -202,37 +202,51 @@ export function createCodexHeaders(
  * @returns Original response or mapped retryable response
  */
 export async function handleErrorResponse(
-    response: Response,
+  response: Response,
 ): Promise<Response> {
-	const mapped = await mapUsageLimit404(response);
-	const finalResponse = mapped ?? response;
+  try {
+    const { logQuota } = await import('../logger.js');
+    logQuota(
+      'DEBUG',
+      `handleErrorResponse status=${response.status} hasCodexHeaders=${hasCodexHeaders(response.headers)}`,
+    );
+  } catch {
+    // ignore
+  }
+  await trackQuotas(response.headers);
+  const mapped = await mapUsageLimit404(response);
+  const finalResponse = mapped ?? response;
 
-	logRequest(LOG_STAGES.ERROR_RESPONSE, {
-		status: finalResponse.status,
-		statusText: finalResponse.statusText,
-	});
+  logRequest(LOG_STAGES.ERROR_RESPONSE, {
+    status: finalResponse.status,
+    statusText: finalResponse.statusText,
+  });
 
-	// NERO EDITION: Trigger auto-rotation on usage limits
-	if (finalResponse.status === HTTP_STATUS.TOO_MANY_REQUESTS) {
-		try {
-			const { getPoolManager } = await import("../account-pool.js");
-			const poolManager = getPoolManager();
-			const config = poolManager.getConfig();
-			
-			if (config.autoRotate) {
-				const rotated = await poolManager.rotateAccount("usage_limit");
-				if (rotated) {
-					console.log(`[${PLUGIN_NAME}] [Nero] Auto-rotated to next account due to usage limit`);
-				} else {
-					console.warn(`[${PLUGIN_NAME}] [Nero] Failed to auto-rotate: no available accounts`);
-				}
-			}
-		} catch (error) {
-			console.error(`[${PLUGIN_NAME}] [Nero] Auto-rotation error:`, error);
-		}
-	}
+  // NERO EDITION: Trigger auto-rotation on usage limits
+  if (finalResponse.status === HTTP_STATUS.TOO_MANY_REQUESTS) {
+    try {
+      const { getPoolManager } = await import('../account-pool.js');
+      const poolManager = getPoolManager();
+      const config = poolManager.getConfig();
 
-	return finalResponse;
+      if (config.autoRotate) {
+        const rotated = await poolManager.rotateAccount('usage_limit');
+        if (rotated) {
+          console.log(
+            `[${PLUGIN_NAME}] [Nero] Auto-rotated to next account due to usage limit`,
+          );
+        } else {
+          console.warn(
+            `[${PLUGIN_NAME}] [Nero] Failed to auto-rotate: no available accounts`,
+          );
+        }
+      }
+    } catch (error) {
+      console.error(`[${PLUGIN_NAME}] [Nero] Auto-rotation error:`, error);
+    }
+  }
+
+  return finalResponse;
 }
 
 /**
@@ -244,53 +258,125 @@ export async function handleErrorResponse(
  * @returns Processed response (SSE→JSON for non-streaming, stream for streaming)
  */
 export async function handleSuccessResponse(
-    response: Response,
-    isStreaming: boolean,
+  response: Response,
+  isStreaming: boolean,
 ): Promise<Response> {
-    const responseHeaders = ensureContentType(response.headers);
+  try {
+    const { logQuota } = await import('../logger.js');
+    logQuota(
+      'DEBUG',
+      `handleSuccessResponse ok=${response.ok} isStreaming=${isStreaming} hasCodexHeaders=${hasCodexHeaders(response.headers)}`,
+    );
+  } catch {
+    // ignore
+  }
+  await trackQuotas(response.headers);
+  const responseHeaders = ensureContentType(response.headers);
 
-	// For non-streaming requests (generateText), convert SSE to JSON
-	if (!isStreaming) {
-		return await convertSseToJson(response, responseHeaders);
-	}
+  // For non-streaming requests (generateText), convert SSE to JSON
+  if (!isStreaming) {
+    return await convertSseToJson(response, responseHeaders);
+  }
 
-	// For streaming requests (streamText), return stream as-is
-	return new Response(response.body, {
-		status: response.status,
-		statusText: response.statusText,
-		headers: responseHeaders,
-	});
+  // For streaming requests (streamText), return stream as-is
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: responseHeaders,
+  });
+}
+
+function hasCodexHeaders(headers: Headers): boolean {
+  let found = false;
+  headers.forEach((_value, key) => {
+    if (key.toLowerCase().startsWith('x-codex')) found = true;
+  });
+  return found;
 }
 
 async function mapUsageLimit404(response: Response): Promise<Response | null> {
-	if (response.status !== HTTP_STATUS.NOT_FOUND) return null;
+  if (response.status !== HTTP_STATUS.NOT_FOUND) return null;
 
-	const clone = response.clone();
-	let text = "";
+  const clone = response.clone();
+  let text = '';
+  try {
+    text = await clone.text();
+  } catch {
+    text = '';
+  }
+  if (!text) return null;
+
+  let code = '';
+  try {
+    const parsed = JSON.parse(text) as any;
+    code = (parsed?.error?.code ?? parsed?.error?.type ?? '').toString();
+  } catch {
+    code = '';
+  }
+
+  const haystack = `${code} ${text}`.toLowerCase();
+  if (
+    !/usage_limit_reached|usage_not_included|rate_limit_exceeded|usage limit/i.test(
+      haystack,
+    )
+  ) {
+    return null;
+  }
+
+  const headers = new Headers(response.headers);
+  return new Response(response.body, {
+    status: HTTP_STATUS.TOO_MANY_REQUESTS,
+    statusText: 'Too Many Requests',
+    headers,
+  });
+}
+
+/**
+ * Tracks and updates Codex quotas from response headers
+ */
+async function trackQuotas(headers: Headers) {
 	try {
-		text = await clone.text();
-	} catch {
-		text = "";
+		const { appendFileSync, mkdirSync, existsSync } = await import("node:fs");
+		const { join } = await import("node:path");
+		const { homedir } = await import("node:os");
+		
+		const logDir = join(homedir(), ".opencode", "logs");
+		const logFile = join(logDir, "codex-nero-quotas.log");
+		
+		// Ensure directory exists
+		if (!existsSync(logDir)) {
+			mkdirSync(logDir, { recursive: true });
+		}
+		
+		const timestamp = new Date().toISOString();
+		
+		// Debug: log all x-codex headers
+		const codexHeaders: string[] = [];
+		headers.forEach((value, key) => {
+			if (key.toLowerCase().startsWith("x-codex")) {
+				codexHeaders.push(`${key}: ${value}`);
+			}
+		});
+		
+		if (codexHeaders.length > 0) {
+			appendFileSync(logFile, `[${timestamp}] [DEBUG] Headers: ${codexHeaders.join(", ")}\n`);
+		} else {
+			appendFileSync(logFile, `[${timestamp}] [DEBUG] No x-codex headers\n`);
+		}
+		
+		// Parse and log quotas
+		const quotas = parseCodexRateLimits(headers);
+		if (quotas) {
+			const { getPoolManager } = await import("../account-pool.js");
+			const poolManager = getPoolManager();
+			const activeAccount = await poolManager.getActiveAccount();
+			if (activeAccount) {
+				poolManager.updateAccountQuotas(activeAccount.id, quotas);
+				const quotaMsg = formatQuotas(quotas);
+				appendFileSync(logFile, `[${timestamp}] [${activeAccount.id}] ${quotaMsg}\n`);
+			}
+		}
+	} catch (error) {
+		// Silently fail - don't disrupt request flow
 	}
-	if (!text) return null;
-
-	let code = "";
-	try {
-		const parsed = JSON.parse(text) as any;
-		code = (parsed?.error?.code ?? parsed?.error?.type ?? "").toString();
-	} catch {
-		code = "";
-	}
-
-	const haystack = `${code} ${text}`.toLowerCase();
-	if (!/usage_limit_reached|usage_not_included|rate_limit_exceeded|usage limit/i.test(haystack)) {
-		return null;
-	}
-
-	const headers = new Headers(response.headers);
-	return new Response(response.body, {
-		status: HTTP_STATUS.TOO_MANY_REQUESTS,
-		statusText: "Too Many Requests",
-		headers,
-	});
 }

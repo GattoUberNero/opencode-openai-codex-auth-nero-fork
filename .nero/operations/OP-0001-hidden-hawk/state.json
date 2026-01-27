@@ -1,0 +1,55 @@
+{
+  "id": "OP-0001-hidden-hawk",
+  "created": "2026-01-26T16:18:30.837Z",
+  "architectSession": "ses_404e680ecffeBHfXgVWvZEOyyV",
+  "agentSessions": {
+    "developer": null,
+    "qa": null
+  },
+  "todo": {
+    "version": 1,
+    "updated": "2026-01-26T16:18:33.218Z",
+    "items": [
+      {
+        "title": "TALK: review previous work / new topic / continuation (pick direction)",
+        "status": "todo",
+        "children": [
+          {
+            "title": "Summarize what we have so far",
+            "status": "todo"
+          },
+          {
+            "title": "Decide: continue vs pivot",
+            "status": "todo"
+          },
+          {
+            "title": "List missing requirements / constraints",
+            "status": "todo"
+          }
+        ]
+      },
+      {
+        "title": "PLANNING: draft a concrete plan (steps, owners, success criteria)",
+        "status": "todo",
+        "children": [
+          {
+            "title": "Break work into small steps",
+            "status": "todo"
+          },
+          {
+            "title": "Assign agents (if needed)",
+            "status": "todo"
+          }
+        ]
+      },
+      {
+        "title": "DELIVERY: execute the plan step by step",
+        "status": "todo"
+      },
+      {
+        "title": "VERIFY: tests, review, finalize",
+        "status": "todo"
+      }
+    ]
+  }
+}

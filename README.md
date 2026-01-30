@@ -262,6 +262,15 @@ opencode auth login  # Login with ChatGPT account
 opencode auth status # Check current account status
 ```
 
+**Smart URL Parsing**: When prompted to paste the authorization code, you can paste:
+- The full callback URL (e.g., `http://localhost:1455/auth/callback?code=abc123&state=xyz789`)
+- A nested redirect URL (e.g., `http://localhost:8085/login?redirect=/auth/callback?state=xyz%26code=abc123`)
+- Just the authorization code (e.g., `abc123def456ghi789`)
+- The query string format (e.g., `code=abc123&state=xyz789`)
+- The legacy `code#state` format (e.g., `abc123#xyz789`)
+
+The plugin will automatically extract the authorization code from any of these formats.
+
 ### Via Nero Configurator
 1. Open Nero configurator: `http://localhost:3027`
 2. Navigate to **Providers → OpenAI**

@@ -28,10 +28,30 @@ export function parseAuthorizationInput(input: string): ParsedAuthInput {
 
 	try {
 		const url = new URL(value);
-		return {
-			code: url.searchParams.get("code") ?? undefined,
-			state: url.searchParams.get("state") ?? undefined,
-		};
+		
+		// Check main query params first
+		let code = url.searchParams.get("code") ?? undefined;
+		let state = url.searchParams.get("state") ?? undefined;
+		
+		// If code not found, check nested redirect parameter
+		if (!code) {
+			// Common redirect parameter names in OAuth flows
+			for (const paramName of ["redirect", "redirect_uri", "continue", "returnUrl"]) {
+				const redirect = url.searchParams.get(paramName);
+				if (redirect) {
+					// Decode and parse nested query params
+					const decoded = decodeURIComponent(redirect);
+					const nestedParams = extractQueryParams(decoded);
+					if (nestedParams.code) {
+						code = nestedParams.code;
+						state = state || nestedParams.state;
+						break;
+					}
+				}
+			}
+		}
+		
+		return { code, state };
 	} catch {}
 
 	if (value.includes("#")) {
@@ -46,6 +66,33 @@ export function parseAuthorizationInput(input: string): ParsedAuthInput {
 		};
 	}
 	return { code: value };
+}
+
+/**
+ * Extract query parameters from a string that may contain encoded query params
+ * @param input - String with potential query parameters
+ * @returns Parsed authorization data
+ */
+function extractQueryParams(input: string): { code?: string; state?: string } {
+	const result: { code?: string; state?: string } = {};
+	
+	// Try to find query string part (after ? or just the whole string)
+	const queryStart = input.indexOf("?");
+	const queryString = queryStart >= 0 ? input.slice(queryStart + 1) : input;
+	
+	// Handle both encoded (%26) and regular (&) separators
+	const parts = queryString.split(/[&]|%26/);
+	
+	for (const part of parts) {
+		const [key, value] = part.split("=").map(s => decodeURIComponent(s.trim()));
+		if (key === "code" && value) {
+			result.code = value;
+		} else if (key === "state" && value) {
+			result.state = value;
+		}
+	}
+	
+	return result;
 }
 
 /**
